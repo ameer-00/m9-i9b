@@ -12,9 +12,9 @@ section, and this docstring):
   row order matters only for the two ranked questions (#9, #12) where
   ORDER BY is in the canonical shape.
 - A Tier 3 answer that raises UnsupportedCypherError (allowlist rejection)
-  counts as incorrect for that question but is REPORTED SEPARATELY in the
-  autograder summary so learners can distinguish "LLM emitted unsafe Cypher"
-  from "LLM emitted safe-but-wrong Cypher".
+  counts as incorrect for that question but is
+  REPORTED SEPARATELY in the autograder summary so learners can distinguish
+  "LLM emitted unsafe Cypher" from "LLM emitted safe-but-wrong Cypher".
 - Aggregation: report per-question correctness plus an overall accuracy
   (correct / 15). No partial credit on rows.
 """
@@ -48,10 +48,16 @@ def build_prompt(question: str) -> str:
       - End with "Q: {question}\\nCypher:" so the LLM continues with Cypher.
     """
     # TODO: assemble the prompt string from SCHEMA_PREAMBLE + EXAMPLE_PAIRS + question.
-    raise NotImplementedError(
-        "build_prompt is not yet implemented — see the Integration Guide "
-        "Tier 3 prompt section."
-    )
+    import json
+    blocks = [SCHEMA_PREAMBLE, ""]
+    for pair in EXAMPLE_PAIRS:
+        blocks.append(f"Q: {pair['q']}")
+        blocks.append(f"Cypher: {pair['cypher']}")
+        blocks.append(f"Params: {json.dumps(pair['params'])}")
+        blocks.append("")
+    blocks.append(f"Q: {question}")
+    blocks.append("Cypher:")
+    return "\n".join(blocks)
 
 
 def run_chain(driver, llm_client, question: str) -> dict[str, Any]:
@@ -79,7 +85,50 @@ def run_chain(driver, llm_client, question: str) -> dict[str, Any]:
          **params) and return the rows.
     """
     # TODO: orchestrate prompt → LLM → parse → allowlist → execute.
-    raise NotImplementedError(
-        "run_chain is not yet implemented — see the Integration Guide "
-        "Tier 3 orchestration section."
-    )
+    import json
+
+    result = {
+        "question": question,
+        "cypher": None,
+        "params": {},
+        "rows": [],
+        "rejected": False,
+        "rejection_reason": None,
+    }
+
+    # 1-2. Build prompt, invoke the LLM (Runnable convention).
+    prompt = build_prompt(question)
+    raw = llm_client.invoke(prompt)
+    text = raw if isinstance(raw, str) else getattr(raw, "content", str(raw))
+
+    # 3. Parse "Cypher: ...\nParams: {...}" into (cypher, params).
+    if "Params:" in text:
+        cypher_part, params_part = text.split("Params:", 1)
+    else:
+        cypher_part, params_part = text, "{}"
+    cypher_part = cypher_part.strip()
+    if cypher_part.lower().startswith("cypher:"):
+        cypher_part = cypher_part[len("cypher:"):]
+    cypher = cypher_part.strip()
+    params_part = params_part.strip()
+    try:
+        params = json.loads(params_part) if params_part else {}
+    except json.JSONDecodeError:
+        params = {}
+    if not isinstance(params, dict):
+        params = {}
+    result["cypher"] = cypher
+    result["params"] = params
+
+    # 4. Validate BEFORE executing — reject destructive Cypher fail-loud.
+    try:
+        validate_query_shape(cypher)
+    except UnsupportedCypherError as exc:
+        result["rejected"] = True
+        result["rejection_reason"] = str(exc)
+        return result
+
+    # 5. Validation passed — run the read-only Cypher and collect rows.
+    with driver.session() as session:
+        result["rows"] = [row.data() for row in session.run(cypher, **params)]
+    return result

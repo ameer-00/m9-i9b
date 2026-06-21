@@ -1,0 +1,52 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+*.so
+
+# ---- Virtual environments ----
+.venv/
+venv/
+env/
+ENV/
+
+# ---- Test / coverage caches ----
+.pytest_cache/
+.cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.mypy_cache/
+.ruff_cache/
+
+# ---- Environment / secrets ----
+# NEVER commit your provider keys (OPENAI_API_KEY / ANTHROPIC_API_KEY / OLLAMA_HOST)
+.env
+.env.*
+!.env.example
+
+# ---- Neo4j / Docker local state ----
+data/databases/
+data/transactions/
+data/dbms/
+neo4j/
+*.dump
+
+# ---- Tier 3 local artifacts (Challenge Tier 2/3 model files) ----
+challenge/intent/*.pkl
+challenge/intent/*.joblib
+challenge/intent/*.bin
+*.gguf
+
+# ---- Editor / OS ----
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+Thumbs.db

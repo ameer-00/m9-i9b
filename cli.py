@@ -40,11 +40,34 @@ def main(argv: list[str]) -> int:
     # 3. Call answer(driver, question); pretty-print the rows.
     # 4. Handle UnsupportedQueryError → stderr message + exit 1.
     # 5. Close the driver in a finally block.
-    raise NotImplementedError(
-        "cli.main is not yet implemented — see the Integration Guide "
-        "CLI section."
-    )
-
+      # 1. Parse argv -> question; usage error -> exit 2.
+    if len(argv) < 2 or not argv[1].strip():
+        print('usage: python cli.py "<question>"', file=sys.stderr)
+        return 2
+    question = argv[1]
+ 
+    # 2. Build a Neo4j driver from the env-var defaults above.
+    driver = GraphDatabase.driver(NEO4J_URI, auth=(NEO4J_USER, NEO4J_PASSWORD))
+    try:
+        # 3. Route through the pipeline and pretty-print each row.
+        rows = answer(driver, question)
+        if not rows:
+            print("(no results)")
+        else:
+            for row in rows:
+                print("  ".join(f"{k}={v!r}" for k, v in row.items()))
+        return 0
+    # 4. Off-template -> message to stderr, exit 1; anything else -> exit 2.
+    except UnsupportedQueryError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    except Exception as exc:  # noqa: BLE001
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    # 5. Always close the driver.
+    finally:
+        driver.close()
+ 
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv))
